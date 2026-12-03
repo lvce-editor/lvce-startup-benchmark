@@ -44,9 +44,9 @@ const getLoadedResourceSizes = async (page: Page): Promise<LoadedResourceSizes> 
     const entries = [...navigationEntries, ...resourceEntries]
     const totals = entries.reduce(
       (total, entry) => ({
-        transferSize: total.transferSize + (Number(entry.transferSize) || 0),
-        encodedBodySize: total.encodedBodySize + (Number(entry.encodedBodySize) || 0),
-        decodedBodySize: total.decodedBodySize + (Number(entry.decodedBodySize) || 0),
+        transferSize: total.transferSize + (entry.transferSize || 0),
+        encodedBodySize: total.encodedBodySize + (entry.encodedBodySize || 0),
+        decodedBodySize: total.decodedBodySize + (entry.decodedBodySize || 0),
       }),
       {
         transferSize: 0,
@@ -158,7 +158,7 @@ export const measureStartup = async (
   })
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
-  const tracePath = options.profile && !warmup ? join(options.output, `trace-${safeVersion}-${iteration}.json`) : undefined
+  const tracePath = !warmup && options.profile ? join(options.output, `trace-${safeVersion}-${iteration}.json`) : undefined
   let tracing = false
   try {
     await cdp.send('Performance.enable')

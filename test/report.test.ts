@@ -133,8 +133,8 @@ test('writeReport creates a static pages report from benchmark summaries', async
     assert.match(heapUsedWithMarkers, /0\.113\.25: Session replay player accidentally loaded at startup/)
     assert.match(heapUsedWithMarkers, /0\.114\.6: Session replay player now loads on demand/)
     assert.doesNotMatch(heapUsedWithMarkers, /awaiting release/)
-    const introductionMarker = heapUsedWithMarkers.match(/<g class="chart-marker">\s*<title>0\.113\.25:[\s\S]*?<line class="marker-line" x1="([\d.]+)"/)
-    const fixedMarker = heapUsedWithMarkers.match(/<g class="chart-marker">\s*<title>0\.114\.6:[\s\S]*?<line class="marker-line" x1="([\d.]+)"/)
+    const introductionMarker = /<g class="chart-marker">\s*<title>0\.113\.25:[\s\S]*?<line class="marker-line" x1="([\d.]+)"/.exec(heapUsedWithMarkers)
+    const fixedMarker = /<g class="chart-marker">\s*<title>0\.114\.6:[\s\S]*?<line class="marker-line" x1="([\d.]+)"/.exec(heapUsedWithMarkers)
     assert.ok(introductionMarker?.[1])
     assert.ok(fixedMarker?.[1])
     assert.ok(Number(introductionMarker[1]) < Number(fixedMarker[1]))
@@ -159,7 +159,7 @@ test('writeReport creates a static pages report from benchmark summaries', async
     const paintExplanation = '0.121.4: Renderer module blocks first paint to prevent startup background flash'
     for (const [chart, explanation] of [[heapWithRuntimeConfig, heapExplanation], [paintWithBlockingModule, paintExplanation]] as const) {
       assert.ok(chart.includes(`<title>${explanation}</title>`))
-      assert.ok(chart.match(/<desc id="desc">[^<]*<\/desc>/)?.[0].includes(explanation))
+      assert.ok(/<desc id="desc">[^<]*<\/desc>/.exec(chart)?.[0].includes(explanation))
     }
     assert.match(heapWithRuntimeConfig, /0\.113\.25: Session replay player accidentally loaded at startup/)
     assert.match(heapWithRuntimeConfig, /0\.114\.6: Session replay player now loads on demand/)
