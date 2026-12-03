@@ -302,11 +302,9 @@ const renderChartMarkers = (
 ): string => {
   let labelY = 84
   return markers
-    .flatMap((marker) => {
-      const index = summaries.findIndex((summary) => summary.version === marker.version)
-      if (index === -1) {
-        return []
-      }
+    .map((marker) => ({ index: summaries.findIndex((summary) => summary.version === marker.version), marker }))
+    .filter(({ index }) => index !== -1)
+    .map(({ index, marker }) => {
       const x = toX(index)
       const textAnchor = marker.labelSide === 'before' ? 'end' : 'start'
       const accessibleLabel = `${marker.version}: ${marker.label}`
@@ -314,14 +312,12 @@ const renderChartMarkers = (
       const labelX = marker.labelSide === 'before' ? Math.max(left + labelWidth, x - 8) : Math.min(right - labelWidth, x + 8)
       const currentLabelY = labelY
       labelY += 22
-      return [
-        `<g class="chart-marker">
+      return `<g class="chart-marker">
   <title>${escapeXml(accessibleLabel)}</title>
   <line class="marker-line" x1="${x.toFixed(2)}" x2="${x.toFixed(2)}" y1="${top}" y2="${bottom}" />
   <circle class="marker-dot" cx="${x.toFixed(2)}" cy="${top}" r="4" />
   <text class="marker-label" x="${labelX.toFixed(2)}" y="${currentLabelY}" text-anchor="${textAnchor}">${escapeXml(accessibleLabel)}</text>
-</g>`,
-      ]
+</g>`
     })
     .join('\n')
 }
