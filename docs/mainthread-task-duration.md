@@ -6,8 +6,12 @@ startup path. Changing only the HTML `preloadWorkers` configuration in the same
 published packages reduces the measured task duration. This is evidence for the
 preload contribution, rather than evidence of slower application JavaScript.
 
-No runtime fix or recovery release is claimed. Reverting the preload policy is
-a diagnostic intervention; it also reverses intentional early worker startup.
+No runtime fix or recovery release is claimed. A December 2026 editor-ready
+comparison on 0.129.3 shows that the nine-worker policy opens a file
+in a highlighted editor about 60–70 ms sooner than the smaller lists. Its additional
+total renderer CPU is small. The higher chart value therefore reflects worker startup
+moved into the measurement window, not slower startup. The preload policy is
+intentionally kept; see [Editor-ready comparison](#editor-ready-comparison-december-2026).
 
 ## Release boundaries
 
@@ -138,18 +142,102 @@ contribution, particularly to the later increase, without establishing a complet
 explanation or a stable production performance win. They use a different server
 lifecycle from the published run and must remain a separate comparison.
 
-## Outcome and remaining question
+## Editor-ready comparison (December 2026)
 
-Restoring the smaller preload list lowers this metric on the same artifacts,
-but removes an intentional startup policy. Delaying workers or sampling earlier
-could also lower the chart without reducing work needed to make the editor usable.
-Neither is established here as a safe production improvement. The startup
-appearance and worker behavior therefore remain unchanged, as do historical
-results and the benchmark's measurement method.
+The published plateau did not change after 0.125.10: the latest release, 0.129.3,
+has a 86.38 ms mean. This comparison answers the remaining question: does the
+nine-worker list reach a usable editor sooner, or does it only add work?
 
-The next discriminating experiment is a paired comparison of total page CPU and
-worker initialization through the **same editor-ready milestone**, including
-opening a file, with the nine-worker and smaller preload policies. Extend a
-separate diagnostic trace through the existing final metrics sample and that
-milestone. This would distinguish worthwhile parallel startup from work merely
-moved into this measurement window, before choosing a production preload change.
+### Setup
+
+Linux, Node 27.0.0-alpha, Playwright 1.61.0 / Chromium 149.0.7827.55, headless,
+fresh browser and context per sample, no profiling. One `@lvce-editor/server@0.129.3`
+process, installed under its real package name (see [Shared process in benchmark
+installs](#shared-process-in-benchmark-installs)), serves a workspace containing
+one five-line `sample.ts`. As above, every sample intercepts the document with
+`route.fetch` / `route.fulfill`. The control fulfils the unchanged response, and
+the variants change only the JSON `preloadWorkers` array:
+
+- **9 (control):** the current list
+- **5:** the 0.125.9 list (`rendererWorker`, `editorWorker`,
+  `syntaxHighlightingWorker`, `extensionManagementWorker`, `fileSystemWorker`)
+- **3:** `rendererWorker`, `editorWorker`, `syntaxHighlightingWorker`
+
+Each round measures every policy in two modes, in a new random order: 15 measured
+rounds after 2 warmups, 90 samples, no failures and no page errors.
+
+- **Benchmark window:** navigate to `/` until `load`, then repeat this repository's
+  probe sequence (navigation timing, DOM count, resources, DOM counters, heap,
+  paint/animation-frame probe). Then read `Performance.getMetrics` and the
+  renderer-process CPU time from `SystemInfo.getProcessInfo`. Renderer CPU covers
+  the page and all its workers.
+- **Editor ready:** navigate to `/?openUri=file:///…/sample.ts`. A mutation
+  observer records when the workbench, explorer item, status bar item and
+  syntax-highlighted file text first appear. At that milestone, read task duration
+  and renderer CPU, then again after 3 s of idle settling.
+
+### Results
+
+Medians across 15 rounds:
+
+| Measure | 9 workers | 5 workers | 3 workers |
+| --- | ---: | ---: | ---: |
+| Benchmark-window task duration | 60.1 ms | 46.2 ms | 38.7 ms |
+| Benchmark-window renderer CPU | 200 ms | 150 ms | 120 ms |
+| Load event end | 96.8 ms | 97.9 ms | 96.2 ms |
+| Workbench visible | 543 ms | 628 ms | 653 ms |
+| Highlighted file visible (editor ready) | 795 ms | 880 ms | 910 ms |
+| Task duration at editor ready | 214.6 ms | 196.2 ms | 200.4 ms |
+| Renderer CPU at editor ready | 1,160 ms | 1,140 ms | 1,150 ms |
+| Task duration after settling | 221.8 ms | 205.5 ms | 208.8 ms |
+| Renderer CPU after settling | 1,200 ms | 1,170 ms | 1,190 ms |
+
+Paired per-round differences, 9 workers minus the smaller list (median, bootstrap
+95% interval; negative means the 9-worker list is lower or faster):
+
+| Measure | 9 − 5 | 9 − 3 |
+| --- | ---: | ---: |
+| Benchmark-window task duration | +12.8 ms (9.0 to 28.8) | +21.3 ms (8.0 to 36.6) |
+| Highlighted file visible | −69.8 ms (−86.7 to −45.1) | −61.6 ms (−158.7 to −35.6) |
+| Task duration after settling | +15.7 ms (9.9 to 35.5) | +22.5 ms (8.8 to 38.9) |
+| Renderer CPU after settling | +10 ms (−10 to 70) | +20 ms (0 to 70) |
+
+The nine-worker list reached the highlighted editor first in 14 of 15 rounds
+against each smaller list. Renderer CPU time has 10 ms granularity.
+
+### Interpretation
+
+- The chart step reproduces on a working editor. The nine-worker list adds about
+  13–21 ms of main-thread task time to the benchmark window.
+- The same list reaches the workbench about 70–90 ms sooner, and an open,
+  highlighted file about 60–70 ms sooner. Without preloads, the renderer worker
+  creates these workers later in startup.
+- By editor-ready and after settling, total main-thread task time rises by only
+  about 16–23 ms, and renderer CPU by 10–20 ms, with intervals reaching zero.
+  `TaskDuration` measures wall-clock task time. Starting nine workers in parallel
+  lengthens concurrent main-thread tasks without adding much CPU.
+- Trimming or deferring the preloads would lower this chart while making the
+  editor usable later. It is therefore not applied as a fix.
+
+## Shared process in benchmark installs
+
+The benchmark installs each server as an npm alias such as
+`lvce-server-0-129-3-04cba619`. The server starts its shared process from
+`new URL('../../shared-process/src/sharedProcessMain.js', import.meta.url)`, which
+resolves to `node_modules/shared-process/…` in that layout, while npm installs
+`@lvce-editor/shared-process`. With 0.129.3 this fails with `MODULE_NOT_FOUND`,
+the page logs `IpcError: Websocket connection was immediately closed`, and the
+body stays an empty `.App`. This is the same failure noted above for historical
+packages; it also affects current releases.
+
+The published startup metrics are therefore sampled from a page whose workbench
+never renders. Preloaded workers start before the WebSocket connection, so the
+preload step is still visible, and the working-editor comparison above
+reproduces it. The server also ignores the positional workspace argument: it
+uses `FOLDER` or the current directory, which the benchmark sets to the package
+directory.
+
+Installing under the real package name, or adding a
+`node_modules/shared-process` link, would make the benchmark measure a working
+editor. That changes every published metric for every version, so it is a
+separate measurement-method decision and is not part of this investigation.
