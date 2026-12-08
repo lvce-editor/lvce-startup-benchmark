@@ -32,6 +32,7 @@ export interface RunningServer {
   readonly process: ChildProcess
   readonly startupTimeMs: number
   readonly stop: () => Promise<void>
+  readonly getOutput?: () => string
 }
 
 export interface NavigationTiming {

@@ -107,6 +107,7 @@ export const startServer = async (
         process: child,
         startupTimeMs: performance.now() - start,
         stop: () => stopProcess(child),
+        getOutput: () => output,
       }
     }
     const readyDuringWait = await Promise.race([outputReady, wait(10).then(() => false)])
@@ -117,6 +118,7 @@ export const startServer = async (
         process: child,
         startupTimeMs: performance.now() - start,
         stop: () => stopProcess(child),
+        getOutput: () => output,
       }
     }
   }
