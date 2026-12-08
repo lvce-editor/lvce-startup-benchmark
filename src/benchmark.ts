@@ -54,6 +54,30 @@ const measureServerStartup = async (
   throw new Error(`Failed to start server for ${prepared.version}`)
 }
 
+const maxServerOutputLength = 4000
+
+const hasExited = (running: RunningServer): boolean => {
+  return typeof running.process.exitCode === 'number' || typeof running.process.signalCode === 'string'
+}
+
+// A server that dies mid-run turns every later iteration into a generic
+// connection error. Keep the failure, but record why the server stopped.
+export const addServerExitDetails = (result: IterationResult, running: RunningServer): IterationResult => {
+  if (result.success || !hasExited(running)) {
+    return result
+  }
+  const output = running.getOutput?.().trim() ?? ''
+  const tail = output.length > maxServerOutputLength ? `...${output.slice(-maxServerOutputLength)}` : output
+  const details = [
+    `Server process exited (code ${running.process.exitCode}, signal ${running.process.signalCode})`,
+    ...(tail ? [`Server output:\n${tail}`] : []),
+  ].join('\n')
+  return {
+    ...result,
+    error: result.error ? `${result.error}\n\n${details}` : details,
+  }
+}
+
 const getBenchmarkVersions = (options: BenchmarkOptions): readonly string[] => {
   if (!options.baseline) {
     return options.versions
@@ -99,7 +123,10 @@ export const runBenchmark = async (
         const warmup = index < options.warmups
         const iteration = warmup ? index + 1 : index - options.warmups + 1
         console.info(`[benchmark] ${version} ${warmup ? 'warmup' : 'iteration'} ${iteration}`)
-        const result = await deps.measureStartup(version, prepared.safeVersion, iteration, warmup, running.url, options)
+        const result = addServerExitDetails(
+          await deps.measureStartup(version, prepared.safeVersion, iteration, warmup, running.url, options),
+          running,
+        )
         results.push({
           ...result,
           serverOpenFileDescriptors: await countOpenFileDescriptors(running.process.pid),

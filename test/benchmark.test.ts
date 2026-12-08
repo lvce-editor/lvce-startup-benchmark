@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { runBenchmark } from '../src/benchmark.ts'
+import { addServerExitDetails, runBenchmark } from '../src/benchmark.ts'
 import { baselineVersion } from '../src/baseline.ts'
 import type { BenchmarkOptions, IterationResult, PreparedServer, RunningServer } from '../src/types.ts'
 
@@ -229,4 +229,82 @@ test('runBenchmark rejects duplicate baseline version', async () => {
     }),
     /--baseline cannot be used/,
   )
+})
+
+const getFailedResult = (version: string, iteration: number, warmup: boolean, url: string): IterationResult => ({
+  ...getSuccessfulResult(version, iteration, warmup, url),
+  success: false,
+  wallTimeMs: 0,
+  error: `page.goto: net::ERR_CONNECTION_REFUSED at ${url}`,
+})
+
+const getRunningServer = (processState: Partial<RunningServer['process']>, output = ''): RunningServer => ({
+  port: 3555,
+  url: 'http://localhost:3555/',
+  process: processState as RunningServer['process'],
+  startupTimeMs: 45,
+  stop: async () => undefined,
+  getOutput: () => output,
+})
+
+test('addServerExitDetails records why the server stopped for failed iterations', () => {
+  const running = getRunningServer({ pid: 123, exitCode: 1, signalCode: null }, "[server] listening\nError: Cannot find module 'sharedProcessMain.js'\n")
+  const result = addServerExitDetails(getFailedResult('mock-version', 3, false, running.url), running)
+
+  assert.equal(result.success, false)
+  assert.equal(
+    result.error,
+    "page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3555/\n\nServer process exited (code 1, signal null)\nServer output:\n[server] listening\nError: Cannot find module 'sharedProcessMain.js'",
+  )
+})
+
+test('addServerExitDetails keeps only the end of long server output', () => {
+  const running = getRunningServer({ pid: 123, exitCode: null, signalCode: 'SIGKILL' }, `${'x'.repeat(5000)}last line`)
+  const result = addServerExitDetails(getFailedResult('mock-version', 1, false, running.url), running)
+
+  assert.match(result.error ?? '', /Server process exited \(code null, signal SIGKILL\)\nServer output:\n\.\.\.x+last line$/)
+  assert.ok((result.error ?? '').length < 4200)
+})
+
+test('addServerExitDetails leaves results unchanged while the server is running', () => {
+  const running = getRunningServer({ pid: 123, exitCode: null, signalCode: null }, 'output')
+  const failed = getFailedResult('mock-version', 1, false, running.url)
+  const succeeded = getSuccessfulResult('mock-version', 1, false, running.url)
+
+  assert.equal(addServerExitDetails(failed, running), failed)
+  assert.equal(addServerExitDetails(succeeded, getRunningServer({ pid: 123, exitCode: 1, signalCode: null })), succeeded)
+})
+
+test('runBenchmark annotates iterations that fail after the server exits', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'lvce-startup-benchmark-'))
+  try {
+    const prepared: PreparedServer = {
+      version: 'mock-version',
+      safeVersion: 'mock-version',
+      packageDir: dir,
+      binaryPath: 'server',
+    }
+    const processState: { pid: number; exitCode: number | null; signalCode: NodeJS.Signals | null } = { pid: 123, exitCode: null, signalCode: null }
+    const running = getRunningServer(processState, 'server crashed')
+    const measureStartup = async (version: string, _safeVersion: string, iteration: number, warmup: boolean, url: string): Promise<IterationResult> => {
+      if (warmup) {
+        processState.exitCode = 1
+        return getSuccessfulResult(version, iteration, warmup, url)
+      }
+      return getFailedResult(version, iteration, warmup, url)
+    }
+    const result = await runBenchmark(getOptions(dir), {
+      prepareServers: async () => new Map([[prepared.version, prepared]]),
+      startServer: async () => running,
+      measureStartup,
+    })
+    const measured = result.versionResults[0]?.results[1]
+
+    assert.equal(result.versionResults[0]?.results[0]?.success, true)
+    assert.equal(measured?.success, false)
+    assert.match(measured?.error ?? '', /ERR_CONNECTION_REFUSED[\s\S]*Server process exited \(code 1, signal null\)\nServer output:\nserver crashed$/)
+    assert.equal(result.summaries[0]?.failures, 1)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

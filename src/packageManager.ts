@@ -30,7 +30,7 @@ const writeFileIfChanged = async (path: string, content: string): Promise<boolea
   return true
 }
 
-export const getServerPackageAlias = (version: string): string => {
+export const getServerStoreName = (version: string): string => {
   const safeVersion = getSafeVersionName(version)
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
@@ -39,13 +39,18 @@ export const getServerPackageAlias = (version: string): string => {
   return `lvce-server-${safeVersion || 'version'}-${suffix}`
 }
 
-export const getServerStorePackageJson = (versions: readonly string[]): string => {
-  const dependencies = Object.fromEntries(versions.map((version) => [getServerPackageAlias(version), `npm:${serverPackageName}@${version}`]))
+// Install the server under its real package name. The server resolves sibling
+// packages such as `../../shared-process/src/sharedProcessMain.js` relative to
+// `node_modules/@lvce-editor/server`, so an npm alias directory breaks the
+// shared process and makes the server exit on the first websocket connection.
+export const getServerStorePackageJson = (version: string): string => {
   return `${JSON.stringify(
     {
       private: true,
       type: 'module',
-      dependencies,
+      dependencies: {
+        [serverPackageName]: version,
+      },
     },
     null,
     2,
@@ -91,13 +96,12 @@ const prepareIsolatedServerPackage = async (
   storeDir: string,
   run: typeof runCommand,
 ): Promise<PreparedServer> => {
-  const alias = getServerPackageAlias(version)
-  const versionStoreDir = join(storeDir, 'versions', alias)
-  const packageDir = join(versionStoreDir, 'node_modules', alias)
+  const versionStoreDir = join(storeDir, 'versions', getServerStoreName(version))
+  const packageDir = join(versionStoreDir, 'node_modules', ...serverPackageName.split('/'))
   const preparedServer = getPreparedServer(version, packageDir)
   await mkdir(versionStoreDir, { recursive: true })
 
-  const packageJsonChanged = await writeFileIfChanged(join(versionStoreDir, 'package.json'), getServerStorePackageJson([version]))
+  const packageJsonChanged = await writeFileIfChanged(join(versionStoreDir, 'package.json'), getServerStorePackageJson(version))
   if (packageJsonChanged || !(await hasPreparedServer(preparedServer))) {
     await installServerPackages(versionStoreDir, run)
   }
@@ -112,17 +116,9 @@ export const prepareServerPackages = async (
   const storeDir = join(rootDir, serverStoreDirectory)
   await mkdir(storeDir, { recursive: true })
 
-  const preparedServers: PreparedServer[] = []
+  const preparedServers = new Map<string, PreparedServer>()
   for (const version of versions) {
-    const alias = getServerPackageAlias(version)
-    const legacyPackageDir = join(storeDir, 'node_modules', alias)
-    const legacyPreparedServer = getPreparedServer(version, legacyPackageDir)
-    if (await hasPreparedServer(legacyPreparedServer)) {
-      preparedServers.push(legacyPreparedServer)
-      continue
-    }
-    preparedServers.push(await prepareIsolatedServerPackage(version, storeDir, run))
+    preparedServers.set(version, await prepareIsolatedServerPackage(version, storeDir, run))
   }
-
-  return new Map(preparedServers.map((prepared) => [prepared.version, prepared]))
+  return preparedServers
 }
