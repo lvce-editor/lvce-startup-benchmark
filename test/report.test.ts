@@ -167,6 +167,22 @@ test('writeReport creates a static pages report from benchmark summaries', async
     assert.ok(!paintWithBlockingModule.includes(heapExplanation))
     assert.doesNotMatch(await readFile(join(output, 'server-startup-time.svg'), 'utf8'), /Runtime worker configuration|Renderer module blocks/)
 
+    const preloadSummaries: readonly VersionSummary[] = [
+      ...startupSummaries,
+      ...['0.124.17', '0.124.19', '0.125.9', '0.125.10'].map((version) => ({ ...latestSummary, version })),
+    ]
+    await writeFile(join(input, 'summary.json'), `${JSON.stringify(preloadSummaries, null, 2)}\n`)
+    await writeReport({ input, output, title: 'Benchmark Report' })
+    const taskWithPreloads = await readFile(join(output, 'task-duration.svg'), 'utf8')
+    const fiveWorkersExplanation = '0.124.19: Page starts five workers early (worker bootstrap moves into the window)'
+    const nineWorkersExplanation = '0.125.10: Nine early workers: editor ready ~65 ms sooner, more task time sampled'
+    for (const explanation of [fiveWorkersExplanation, nineWorkersExplanation]) {
+      assert.ok(taskWithPreloads.includes(`<title>${explanation}</title>`))
+      assert.ok(/<desc id="desc">[^<]*<\/desc>/.exec(taskWithPreloads)?.[0].includes(explanation))
+    }
+    const scriptDuration = await readFile(join(output, 'script-duration.svg'), 'utf8')
+    assert.ok(!scriptDuration.includes('early workers') && !scriptDuration.includes('workers early'))
+
     await writeFile(join(input, 'summary.json'), `${JSON.stringify(startupSummaries.filter(({ version }) => version !== '0.119.24' && version !== '0.121.4'), null, 2)}\n`)
     await writeReport({ input, output, title: 'Benchmark Report' })
     assert.doesNotMatch(await readFile(join(output, 'heap-used.svg'), 'utf8'), /Runtime worker configuration/)

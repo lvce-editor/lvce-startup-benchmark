@@ -55,4 +55,16 @@ export const chartMarkers: readonly ChartMarker[] = [
     labelSide: 'after',
     version: '0.121.4',
   },
+  {
+    chartFileNames: ['task-duration.svg'],
+    label: 'Page starts five workers early (worker bootstrap moves into the window)',
+    labelSide: 'before',
+    version: '0.124.19',
+  },
+  {
+    chartFileNames: ['task-duration.svg'],
+    label: 'Nine early workers: editor ready ~65 ms sooner, more task time sampled',
+    labelSide: 'after',
+    version: '0.125.10',
+  },
 ]

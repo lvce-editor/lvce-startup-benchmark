@@ -12,6 +12,9 @@ in a highlighted editor about 60–70 ms sooner than the smaller lists. Its addi
 total renderer CPU is small. The higher chart value therefore reflects worker startup
 moved into the measurement window, not slower startup. The preload policy is
 intentionally kept; see [Editor-ready comparison](#editor-ready-comparison-december-2026).
+The main-thread cost itself is Chromium's per-worker bootstrap on the creating
+thread; see [Where the main-thread time goes](#where-the-main-thread-time-goes-december-2026).
+The task-duration chart marks both steps.
 
 ## Release boundaries
 
@@ -218,6 +221,79 @@ against each smaller list. Renderer CPU time has 10 ms granularity.
   lengthens concurrent main-thread tasks without adding much CPU.
 - Trimming or deferring the preloads would lower this chart while making the
   editor usable later. It is therefore not applied as a fix.
+
+## Where the main-thread time goes (December 2026)
+
+The published data on December 17, 2026 still shows the step at 0.125.10:
+0.125.9 has a 38.93 ms mean (fastest 30.42 ms), 0.125.10 has 72.25 ms
+(fastest 43.48 ms), and later releases stay between about 58 and 89 ms.
+The chart's `0.125.7` axis label is only a tick.
+
+### Setup
+
+Linux, 8 cores, Playwright 1.61.0 / Chromium 149.0.7827.55, headless, fresh
+browser per sample, no profiling of the published kind. One
+`@lvce-editor/server@0.129.21` process, installed under its real package name,
+serves a small workspace. As above, every sample intercepts the document and
+changes only `preloadWorkers` (9, 5 or 3 workers). A Chromium trace covers
+navigation through the `Performance.getMetrics` call. The page probes repeat
+`measureStartup` exactly. Twelve measured rounds follow two warmups, in random
+order.
+
+### Results
+
+Medians:
+
+| Measure | 9 workers | 5 workers | 3 workers |
+| --- | ---: | ---: | ---: |
+| `TaskDuration` (benchmark metric) | 63.9 ms | 51.7 ms | 44.4 ms |
+| Main-thread task wall time in trace | 72.2 ms | 59.0 ms | 50.6 ms |
+| Main-thread task CPU time in trace | 63.4 ms | 54.7 ms | 48.8 ms |
+
+Main-thread CPU rises with the list, so this is not only contention from worker
+threads. Self time per trace event (four traces each, 9 versus 3 workers) differs
+almost only in `Receive mojo message` for `blink.mojom.DedicatedWorkerHostFactoryClient`:
+14.6 ms for nine messages versus 3.2 ms for three. Chromium sends these to the
+thread that created a worker while it bootstraps that worker. Each early worker
+costs about 1.1–1.6 ms of main-thread time. Application JavaScript, style and
+parsing self times are about equal.
+
+With only `requestAnimationFrame` and a timer before `Performance.getMetrics`,
+the three lists give equal medians (38.7, 38.0 and 38.7 ms), because fewer
+workers have started at that earlier sample. The metric depends on how far
+startup has progressed when it is read.
+
+### Same workers later
+
+After the probes, wait 4 s and read the metrics again (ten measured rounds):
+
+| Measure after settling | 9 workers | 5 workers | 3 workers |
+| --- | ---: | ---: | ---: |
+| Workers created | 16 | 16 | 16 |
+| Host-factory messages on the main thread | 32 | 32 | 32 |
+| Host-factory message time | 25.2 ms | 16.0 ms | 15.8 ms |
+| `TaskDuration` | 187.4 ms | 165.3 ms | 166.6 ms |
+
+Every list ends up creating the same workers on the main thread. Renderer Worker
+asks Renderer Process to create workers that were not preloaded
+(`ModuleWorkerAndWorkaroundForChromeDevtoolsBug`). Preloading moves that fixed cost
+into the benchmark window. Creating nine workers in one burst also makes each
+bootstrap slower, adding about 10 ms in total. That is the price of the editor
+being ready about 65 ms sooner.
+
+### Creating workers from a worker
+
+A minimal page that creates nine module workers from the main thread spends
+11–26 ms in these messages on `CrRendererMain`. If it creates one worker, which
+then creates the other eight, the main thread spends about 1 ms. The same cost,
+about 15 ms, moves to the parent worker's thread.
+
+This would remove the cost from the main thread, but it is not applied. It would
+undo the deliberate main-thread creation (the Chrome DevTools workaround), and
+it would put about 12 ms of bootstrap work on Renderer Worker's startup path,
+which is the critical path to editor ready. The main thread is mostly waiting
+at that point. Changing this needs an editor-ready comparison and a decision on
+the DevTools workaround.
 
 ## Shared process in benchmark installs
 
