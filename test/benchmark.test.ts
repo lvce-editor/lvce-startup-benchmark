@@ -100,13 +100,13 @@ test('runBenchmark writes raw and summary files with mocked server lifecycle', a
       measureStartup,
     })
     assert.equal(result.summaries[0]?.loadTimeMs.mean, 120)
-    assert.equal(result.summaries[0]?.serverStartupTimeMs.mean, 45)
-    assert.equal(result.summaries[0]?.firstPaintMs.mean, 30)
-    assert.equal(result.summaries[0]?.firstContentfulPaintMs.mean, 40)
-    assert.equal(result.summaries[0]?.largestContentfulPaintMs.mean, 50)
-    assert.equal(result.summaries[0]?.transferSize.mean, 600)
-    assert.equal(result.summaries[0]?.scriptDurationMs.mean, 12)
-    assert.equal(result.summaries[0]?.gpuProcessMemoryBytes.mean, 80 * 1024 * 1024)
+    assert.equal(result.summaries[0].serverStartupTimeMs.mean, 45)
+    assert.equal(result.summaries[0].firstPaintMs.mean, 30)
+    assert.equal(result.summaries[0].firstContentfulPaintMs.mean, 40)
+    assert.equal(result.summaries[0].largestContentfulPaintMs.mean, 50)
+    assert.equal(result.summaries[0].transferSize.mean, 600)
+    assert.equal(result.summaries[0].scriptDurationMs.mean, 12)
+    assert.equal(result.summaries[0].gpuProcessMemoryBytes.mean, 80 * 1024 * 1024)
     const raw = JSON.parse(await readFile(join(dir, 'raw', 'mock-version.json'), 'utf8')) as {
       readonly serverStartupTimesMs: readonly number[]
       readonly results: readonly unknown[]
@@ -213,8 +213,8 @@ test('runBenchmark samples server startup once per measured iteration', async ()
     assert.equal(stops, 3)
     assert.deepEqual(result.versionResults[0]?.serverStartupTimesMs, [10, 20, 30])
     assert.equal(result.summaries[0]?.serverStartupTimeMs.mean, 20)
-    assert.equal(result.summaries[0]?.serverStartupTimeMs.min, 10)
-    assert.equal(result.summaries[0]?.serverStartupTimeMs.max, 30)
+    assert.equal(result.summaries[0].serverStartupTimeMs.min, 10)
+    assert.equal(result.summaries[0].serverStartupTimeMs.max, 30)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -302,7 +302,7 @@ test('runBenchmark annotates iterations that fail after the server exits', async
 
     assert.equal(result.versionResults[0]?.results[0]?.success, true)
     assert.equal(measured?.success, false)
-    assert.match(measured?.error ?? '', /ERR_CONNECTION_REFUSED[\s\S]*Server process exited \(code 1, signal null\)\nServer output:\nserver crashed$/)
+    assert.match(measured.error ?? '', /ERR_CONNECTION_REFUSED[\s\S]*Server process exited \(code 1, signal null\)\nServer output:\nserver crashed$/)
     assert.equal(result.summaries[0]?.failures, 1)
   } finally {
     await rm(dir, { recursive: true, force: true })
