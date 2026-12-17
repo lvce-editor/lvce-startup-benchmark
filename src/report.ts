@@ -186,10 +186,9 @@ const formatValue = (value: number | null, unit = ''): string => {
   return `${formatNumber(value)}${suffix}`
 }
 
-const formatStats = (stats: Stats | undefined, unit = ''): string => {
-  const safeStats = stats ?? emptyStats
-  return `${formatValue(safeStats.mean, unit)} / ${formatValue(safeStats.min, unit)} / ${formatValue(safeStats.max, unit)} / ${formatValue(
-    safeStats.p95,
+const formatStats = (stats: Stats = emptyStats, unit = ''): string => {
+  return `${formatValue(stats.mean, unit)} / ${formatValue(stats.min, unit)} / ${formatValue(stats.max, unit)} / ${formatValue(
+    stats.p95,
     unit,
   )}`
 }

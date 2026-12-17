@@ -79,13 +79,13 @@ export const startServer = async (
   })
   let output = ''
   const { promise: outputReady, resolve: resolveOutputReady } = Promise.withResolvers<boolean>()
-  child.stdout?.on('data', (chunk) => {
+  child.stdout.on('data', (chunk) => {
     output += String(chunk)
     if (output.includes('listening on')) {
       resolveOutputReady(true)
     }
   })
-  child.stderr?.on('data', (chunk) => {
+  child.stderr.on('data', (chunk) => {
     output += String(chunk)
     if (output.includes('listening on')) {
       resolveOutputReady(true)

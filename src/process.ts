@@ -18,10 +18,10 @@ export const runCommand = async (
     })
     let stdout = ''
     let stderr = ''
-    child.stdout?.on('data', (chunk) => {
+    child.stdout.on('data', (chunk) => {
       stdout += String(chunk)
     })
-    child.stderr?.on('data', (chunk) => {
+    child.stderr.on('data', (chunk) => {
       stderr += String(chunk)
     })
     child.on('error', reject)
