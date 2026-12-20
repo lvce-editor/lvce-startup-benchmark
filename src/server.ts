@@ -73,7 +73,8 @@ export const startServer = async (
   const start = performance.now()
   const child = spawn(prepared.binaryPath, [...(prepared.binaryArgs ?? []), options.workspace], {
     cwd: prepared.packageDir,
-    env: { ...process.env, PORT: String(port) },
+    // The server opens FOLDER (or its cwd) and ignores the positional argument.
+    env: { ...process.env, FOLDER: options.workspace, PORT: String(port) },
     detached: process.platform !== 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
   })

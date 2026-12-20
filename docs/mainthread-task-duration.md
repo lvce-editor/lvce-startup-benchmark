@@ -304,16 +304,15 @@ resolves to `node_modules/shared-process/…` in that layout, while npm installs
 `@lvce-editor/shared-process`. With 0.129.3 this fails with `MODULE_NOT_FOUND`,
 the page logs `IpcError: Websocket connection was immediately closed`, and the
 body stays an empty `.App`. This is the same failure noted above for historical
-packages; it also affects current releases.
+packages; it also affected current releases until the fix below.
 
-The published startup metrics are therefore sampled from a page whose workbench
-never renders. Preloaded workers start before the WebSocket connection, so the
-preload step is still visible, and the working-editor comparison above
-reproduces it. The server also ignores the positional workspace argument: it
-uses `FOLDER` or the current directory, which the benchmark sets to the package
-directory.
+Published startup metrics up to December 8, 2026 were therefore sampled from a
+page whose workbench never renders. Preloaded workers start before the WebSocket
+connection, so the preload step is still visible, and the working-editor comparison
+above reproduces it.
 
-Installing under the real package name, or adding a
-`node_modules/shared-process` link, would make the benchmark measure a working
-editor. That changes every published metric for every version, so it is a
-separate measurement-method decision and is not part of this investigation.
+[#484](https://github.com/lvce-editor/lvce-startup-benchmark/pull/484) installs
+each server under its real package name, so the shared process starts and the
+workbench renders. The benchmark also passes `--workspace` to the server as
+`FOLDER`, because the server ignores the positional workspace argument and
+otherwise opens its own package directory.
